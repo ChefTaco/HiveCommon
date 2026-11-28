@@ -22,9 +22,28 @@ interface PrincipalBase {
   readonly issuedAt: number;
   /** Epoch seconds. Streams must close by this time. */
   readonly expiresAt: number;
+  /**
+   * Who acts for the subject, from the RFC 8693 `act` claim of a delegated (token-exchange)
+   * token: `actor.subject` acts now, `actor.actor` is the prior actor. Absent on a token its
+   * client uses for itself.
+   */
+  readonly actor?: OathweaveActor;
   /** All verified claims, for product-specific fields. */
   readonly claims: Readonly<JWTPayload>;
 }
+
+/** One link of a delegated token's actor chain (RFC 8693 §4.1 `act`). */
+export interface OathweaveActor {
+  /** The actor's `sub`: for Oathweave delegations, the acting client's ID. */
+  readonly subject: string;
+  /** The actor's `client_id`, when the claim names one. */
+  readonly clientId: string | undefined;
+  /** The prior actor (`act.act`), if any. */
+  readonly actor: OathweaveActor | undefined;
+}
+
+/** The longest actor chain accepted. Oathweave issues at most two links. */
+export const OATHWEAVE_MAX_ACTOR_DEPTH = 5;
 
 /** A person, signed in through a client, with an Oathweave session. */
 export interface OathweaveUserPrincipal extends PrincipalBase {
@@ -99,6 +118,22 @@ export function principalKindOf(payload: JWTPayload, claim: ClientIdClaim = 'eit
   return clientId !== undefined && clientId === payload.sub ? 'service' : 'user';
 }
 
+/**
+ * The actor chain of an `act` claim: undefined when there is none, null when the claim is
+ * present but malformed (not an object with a non-empty string `sub`, a non-string `client_id`,
+ * or deeper than `OATHWEAVE_MAX_ACTOR_DEPTH`). Other members of the claim are ignored.
+ */
+export function actorFromClaims(value: unknown, depth = 1): OathweaveActor | undefined | null {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value) || depth > OATHWEAVE_MAX_ACTOR_DEPTH) return null;
+  const claim = value as Record<string, unknown>;
+  const clientId = claim['client_id'];
+  if (!nonEmpty(claim['sub']) || (clientId !== undefined && !nonEmpty(clientId))) return null;
+  const prior = actorFromClaims(claim['act'], depth + 1);
+  if (prior === null) return null;
+  return { subject: claim['sub'], clientId: clientId as string | undefined, actor: prior };
+}
+
 function validAuthTime(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
 }
@@ -128,7 +163,8 @@ export interface ClaimPolicy {
  *
  * Users: `actorType` USER, a session, a client that is not the subject.
  * Services: subject equals client ID, `actorType` SERVICE_ACCOUNT, `token_type` access, no session.
- * Both: `jti`, string-array `permissions`, `exp - iat` within the lifetime limit.
+ * Both: `jti`, string-array `permissions`, `exp - iat` within the lifetime limit, and an `act`
+ * claim, when present, that `actorFromClaims` can read (it becomes `actor`).
  */
 export function principalFromClaims(payload: JWTPayload, policy: ClaimPolicy): OathweavePrincipal {
   const { iat, exp, sub, jti, iss } = payload;
@@ -142,7 +178,8 @@ export function principalFromClaims(payload: JWTPayload, policy: ClaimPolicy): O
   const permissions = payload['permissions'];
   const roles = extractRoles(payload, policy.requireRoles ?? false);
   const clientId = clientIdOf(payload, clientIdClaim);
-  if (!stringArray(permissions) || roles === undefined || clientId === undefined) throw new OathweaveError('invalid_claims');
+  const actor = actorFromClaims(payload['act']);
+  if (!stringArray(permissions) || roles === undefined || clientId === undefined || actor === null) throw new OathweaveError('invalid_claims');
 
   if (policy.accept !== 'any' && policy.accept !== kind) throw new OathweaveError('wrong_principal_kind', { details: { kind } });
 
@@ -156,6 +193,7 @@ export function principalFromClaims(payload: JWTPayload, policy: ClaimPolicy): O
     scopes: extractScopes(payload),
     issuedAt: iat,
     expiresAt: exp,
+    ...(actor ? { actor } : {}),
     claims: payload,
   };
 

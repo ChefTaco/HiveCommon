@@ -164,6 +164,46 @@ describe('user tokens', () => {
   });
 });
 
+describe('delegated tokens (RFC 8693 act)', () => {
+  const delegated = (act: unknown) => mint(keys, userClaims({ clientId: 'gateway', roles: [], act }));
+
+  it('exposes the actor chain without changing the rest of the principal', async () => {
+    const principal = await verifier().verifyUser(await delegated({ sub: 'agent-runner', act: { sub: 'gateway' } }));
+    expect(principal).toMatchObject({ kind: 'user', subject: 'user-subject', clientId: 'gateway', sessionId: 'session-1', permissions: ['hivemem:read'] });
+    expect(principal.actor).toEqual({ subject: 'agent-runner', clientId: undefined, actor: { subject: 'gateway', clientId: undefined, actor: undefined } });
+    const single = await verifier().verifyUser(await delegated({ sub: 'gateway', client_id: 'gateway-client', iss: 'https://other.example.test' }));
+    expect(single.actor).toEqual({ subject: 'gateway', clientId: 'gateway-client', actor: undefined });
+  });
+
+  it('leaves actor out of a token its client uses for itself', async () => {
+    const principal = await verifier().verifyUser(await mint(keys, userClaims()));
+    expect(principal.actor).toBeUndefined();
+    expect('actor' in principal).toBe(false);
+    const service = await verifier().verifyService(await mint(keys, serviceClaims()));
+    expect('actor' in service).toBe(false);
+  });
+
+  it('keeps the actor after the online session check', async () => {
+    const stub = stubFetch({ [USERINFO_URL]: () => Response.json({ sub: 'user-subject', name: 'Alice' }) });
+    const principal = await verifier({ userinfoUrl: USERINFO_URL, fetch: stub.fetch }).verifyUser(await delegated({ sub: 'gateway' }));
+    expect(principal).toMatchObject({ sessionChecked: true, displayName: 'Alice', actor: { subject: 'gateway' } });
+  });
+
+  it.each([
+    ['a string', 'gateway'],
+    ['an array', [{ sub: 'gateway' }]],
+    ['null', null],
+    ['no sub', { client_id: 'gateway' }],
+    ['an empty sub', { sub: '' }],
+    ['a numeric sub', { sub: 7 }],
+    ['an empty client_id', { sub: 'gateway', client_id: '' }],
+    ['a malformed prior actor', { sub: 'agent', act: 'gateway' }],
+    ['a chain deeper than five', { sub: 'a1', act: { sub: 'a2', act: { sub: 'a3', act: { sub: 'a4', act: { sub: 'a5', act: { sub: 'a6' } } } } } }],
+  ])('refuses an act claim that is %s', async (_label, act) => {
+    expect(await reason(verifier().verify(await delegated(act)))).toBe('invalid_claims');
+  });
+});
+
 describe('strict legacy claim options', () => {
   it('requireRoles refuses a token without a roles claim', async () => {
     const strict = verifier({ requireRoles: true });

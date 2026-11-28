@@ -26,6 +26,8 @@ export {
 } from './verifier.js';
 export {
   CLIENT_ID_CLAIMS,
+  OATHWEAVE_MAX_ACTOR_DEPTH,
+  actorFromClaims,
   clientIdOf,
   extractRoles,
   extractScopes,
@@ -34,6 +36,7 @@ export {
   type AcceptPrincipal,
   type ClaimPolicy,
   type ClientIdClaim,
+  type OathweaveActor,
   type OathweaveLifetimeLimits,
   type OathweavePrincipal,
   type OathweaveServicePrincipal,

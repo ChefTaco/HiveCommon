@@ -100,6 +100,7 @@ const verifier = createOathweaveVerifier({
 const principal = await verifier.verifyAuthorization(request.headers.get('authorization'));
 // principal.kind === 'user': subject, sessionId, clientId, roles, permissions, scopes, displayName, authTime…
 // principal.kind === 'service': a client-credentials token whose client ID equals its subject.
+// principal.actor: who acts for the person on a delegated (token-exchange) token, else absent.
 
 const links = parseIdentityLinks(process.env.HIVEMEM_OATHWEAVE_IDENTITIES_JSON!, { roles: ['ADMIN', 'VIEWER'] });
 const link = requireIdentityLink(links, principal); // 403 not_linked unless exactly one link matches
@@ -122,6 +123,16 @@ refetched, at most every 30 s, when a token names an unknown `kid`); `iss` is on
   (`OATHWEAVE_USERINFO_MAX_BYTES`) is a 503 `identity_unavailable`.
 - **Service:** `clientId` (or `client_id`) equals `sub`, `actorType: "SERVICE_ACCOUNT"`,
   `token_type: "access"`, no session.
+- **Delegated tokens (RFC 8693 `act`):** Oathweave's token exchange mints a person's token for a
+  downstream service with an `act` claim naming who acts for them. The principal is still the
+  person (`kind: "user"`, their `subject` and `sessionId`; `clientId` is the client the token was
+  issued to), and `principal.actor` holds the chain: `actor.subject` acts now, `actor.actor` is the
+  prior actor (`{ subject: 'agent-runner', clientId: undefined, actor: { subject: 'gateway', … } }`).
+  `actor` is absent on a token its client uses for itself. An `act` claim that is not an object
+  with a non-empty string `sub` (and, when present, a non-empty `client_id`), or that nests deeper
+  than five (`OATHWEAVE_MAX_ACTOR_DEPTH`), is refused with `invalid_claims`; other members are
+  ignored. A product that must not accept delegated tokens on a route checks `principal.actor`.
+  `actorFromClaims(claims.act)` reads the chain from a payload.
 
 Every refusal is an `OathweaveError` (a `HiveError`) with a stable `reason`:
 

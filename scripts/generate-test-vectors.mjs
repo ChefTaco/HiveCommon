@@ -43,6 +43,17 @@ const userClaims = {
   scope: 'openid conformance:read',
   auth_time: NOW - 120,
 };
+// A token-exchange token: issued to the gateway, acted on by an agent the gateway relayed.
+const delegatedClaims = {
+  actorType: 'USER',
+  clientId: 'conformance-gateway',
+  sessionId: 'conformance-session',
+  username: 'conformance-user',
+  roles: [],
+  permissions: ['conformance:read'],
+  scope: 'conformance:read',
+  act: { sub: 'conformance-agent', act: { sub: 'conformance-gateway' } },
+};
 const serviceClaims = {
   actorType: 'SERVICE_ACCOUNT',
   clientId: 'conformance-service',
@@ -111,6 +122,11 @@ const vectors = [
     token: await sign(userClaims, { ...user, iat: NOW - 60, exp: NOW + 3540 }), expect: reject('invalid_lifetime') },
   { name: 'user-without-session', description: 'A USER token with no session cannot be revoked and is refused.', principal: 'user',
     token: await sign({ ...userClaims, sessionId: undefined }, user), expect: reject('invalid_claims') },
+  { name: 'valid-delegated-user', description: 'A token-exchange (RFC 8693) token: the person, a downstream audience and an actor chain in act.', principal: 'user',
+    token: await sign(delegatedClaims, user),
+    expect: { ...acceptUser, clientId: 'conformance-gateway', roles: [], scopes: ['conformance:read'], actor: ['conformance-agent', 'conformance-gateway'] } },
+  { name: 'malformed-actor', description: 'A delegated token whose act claim is not an object with a sub.', principal: 'user',
+    token: await sign({ ...delegatedClaims, act: 'conformance-agent' }, user), expect: reject('invalid_claims') },
   { name: 'valid-native-service', description: 'A client-credentials token signed with the configured native issuer and the same keys.', principal: 'service',
     token: await sign(serviceClaims, { ...service, iss: NATIVE_ISSUER, iat: NOW - 30, exp: NOW + 270 }), expect: acceptService },
   { name: 'unconfigured-native-issuer', description: 'A client-credentials token from a native issuer that is not configured.', principal: 'service',

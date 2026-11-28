@@ -6,6 +6,23 @@ All notable changes to `@hivemagnus/hive-common` are recorded here. The format f
 
 ## [Unreleased]
 
+### Added
+
+- `/oathweave`: the verified principal exposes who acts for the person on a delegated
+  (RFC 8693 token-exchange) token as `actor` (type `OathweaveActor`: `subject`, `clientId`, and
+  the prior `actor`), read from the `act` claim. It is absent on other tokens, so existing callers
+  see no change. `actorFromClaims()` and `OATHWEAVE_MAX_ACTOR_DEPTH` (5) are exported.
+- Conformance vectors `valid-delegated-user` (accepted, with its actor chain) and
+  `malformed-actor`; an accept expectation may name the `actor` chain, compared only when the
+  verifier exposes `actor`. Adding them regenerated every vector and the JWKS (expected outcomes
+  of the existing vectors are unchanged).
+
+### Changed
+
+- `/oathweave`: a token whose `act` claim is present but malformed (not an object with a
+  non-empty string `sub`, an empty `client_id`, or nested deeper than five) is refused with
+  `invalid_claims`. Oathweave never issues such a claim.
+
 ## [0.11.1] - 2026-11-28
 
 ### Fixed
