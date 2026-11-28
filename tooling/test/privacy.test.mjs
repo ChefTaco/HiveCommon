@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -142,5 +142,36 @@ test('private-data failures redact denied content and reject local-state files',
     const invalid = run();
     assert.equal(invalid.status, 2);
     assert.match(invalid.stderr, /invalid regular expression/i);
+  } finally { cleanup(); }
+});
+
+test('the private-data check fails closed on large inputs and unreadable denylists', () => {
+  const { root, env, cleanup } = repository('fail-closed');
+  try {
+    // A message large enough to fill a pipe once passed with a term on its first line: the
+    // check piped into `grep -q`, whose early exit surfaced as SIGPIPE and read as "no match".
+    const privateTerm = 'private-' + 'fixture-name';
+    const terms = join(root, 'test-only-terms');
+    writeFileSync(terms, `${privateTerm}\n`);
+    const filler = 'filler line of a long commit history that holds no private names at all\n'.repeat(700_000);
+    const message = join(root, 'message.txt');
+    const run = () => spawnSync('bash', [bin('check-private-data.sh'), '--terms-file', terms, '--message', message],
+      { cwd: root, env, encoding: 'utf8' });
+    writeFileSync(message, `fix: mention ${privateTerm}\n\n${filler}`);
+    const dirty = run();
+    assert.equal(dirty.status, 1, dirty.stderr);
+    assert.ok(!dirty.stderr.includes(privateTerm));
+    writeFileSync(message, `${filler}fix: mention ${privateTerm}\n`);
+    assert.equal(run().status, 1);
+    writeFileSync(message, filler);
+    const clean = run();
+    assert.equal(clean.status, 0, clean.stderr);
+    // A denylist that exists but cannot be read stops the check instead of skipping it.
+    if (process.getuid?.() !== 0) {
+      chmodSync(terms, 0o000);
+      const unreadable = run();
+      assert.equal(unreadable.status, 2);
+      assert.match(unreadable.stderr, /cannot read the private-terms file/);
+    }
   } finally { cleanup(); }
 });

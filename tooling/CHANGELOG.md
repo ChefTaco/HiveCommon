@@ -25,3 +25,11 @@ First version, 0.1.0; it is published by hand once (see the README).
   container images must be pinned by commit SHA or digest; `--require-version-comment`.
 - `hive-check-publish-environment` (`--environment NAME`), `hive-publish-package`
   (`--name`, `--tag-prefix`) and the `./publish` export.
+
+### Fixed
+
+- `hive-check-private-data` fails closed (the 0.1.0 package has the bug). A `--message` input
+  large enough to fill a pipe, such as a new branch's whole history, passed even when it named a
+  private term: `grep -q` exited early and the resulting SIGPIPE read as "no match". An
+  unreadable terms file, message file or staged file now stops the check (exit 2) instead of
+  passing. Covered by a 50 MB message test with a test-only terms file.
