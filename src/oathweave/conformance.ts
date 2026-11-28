@@ -20,6 +20,11 @@ export type ConformanceExpectation =
     readonly roles: readonly string[];
     readonly permissions: readonly string[];
     readonly scopes: readonly string[];
+    /**
+     * For a delegated token: the actor chain's subjects, current actor first (`act.sub`,
+     * `act.act.sub`, …). Compared only when the verifier exposes `actor`.
+     */
+    readonly actor?: readonly string[];
   }
   | { readonly outcome: 'reject'; readonly status: 401 | 403 | 503; readonly reason: OathweaveFailureReason };
 
@@ -137,6 +142,13 @@ function checkAccepted(expect: Extract<ConformanceExpectation, { outcome: 'accep
   for (const field of ['roles', 'permissions', 'scopes'] as const) {
     const actual = result[field];
     if (Array.isArray(actual) && !sameSet(actual as string[], expect[field])) return `${field} differ`;
+  }
+  if ('actor' in result) {
+    const chain: string[] = [];
+    for (let actor = result['actor']; actor && typeof actor === 'object'; actor = (actor as Record<string, unknown>)['actor']) {
+      chain.push(String((actor as Record<string, unknown>)['subject']));
+    }
+    if (chain.join('\n') !== (expect.actor ?? []).join('\n')) return 'actor differs';
   }
   return undefined;
 }

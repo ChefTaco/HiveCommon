@@ -7,7 +7,7 @@ import { createOathweaveVerifier } from '../src/oathweave/index.js';
 
 const REQUIRED = ['valid-user', 'valid-service', 'expired', 'not-yet-valid', 'wrong-audience', 'wrong-issuer',
   'bad-signature', 'unknown-kid', 'alg-none', 'hs256-confusion', 'valid-native-service', 'unconfigured-native-issuer',
-  'native-service-lifetime-too-long'];
+  'native-service-lifetime-too-long', 'valid-delegated-user', 'malformed-actor'];
 
 describe('shipped vectors', () => {
   it('contain every required case, a public-only JWKS and a fixed clock', async () => {
@@ -44,14 +44,26 @@ describe('the runner', () => {
   it('fails a verifier that accepts everything, with a readable message', async () => {
     await expect(runOathweaveConformance(async () => ({}))).rejects.toThrow(/alg-none: accepted a token that must be refused/);
     const report = await runOathweaveConformance(async () => ({}), { throwOnFailure: false });
-    expect(report.passed).toBe(3);
+    expect(report.passed).toBe(4);
     expect(report.results.find(result => result.name === 'expired')).toMatchObject({ passed: false, expected: 'reject', actual: 'accept' });
   });
 
   it('fails a verifier that refuses everything', async () => {
     const report = await runOathweaveConformance(async () => { throw new Error('no'); }, { throwOnFailure: false });
     expect(report.results.find(result => result.name === 'valid-user')?.problem).toMatch(/refused a valid token: no/);
-    expect(report.failed).toBe(3);
+    expect(report.failed).toBe(4);
+  });
+
+  it('compares the actor chain of a delegated token when the verifier exposes it', async () => {
+    const run = (actor: unknown) => runOathweaveConformance(async () => ({ kind: 'user', actor }), { only: ['valid-delegated-user', 'valid-user'], throwOnFailure: false });
+    const right = await run({ subject: 'conformance-agent', actor: { subject: 'conformance-gateway' } });
+    expect(right.results.find(result => result.name === 'valid-delegated-user')).toMatchObject({ passed: true });
+    // valid-user is no delegation: exposing an actor for it is wrong.
+    expect(right.results.find(result => result.name === 'valid-user')).toMatchObject({ passed: false, problem: 'actor differs' });
+    const wrong = await run({ subject: 'conformance-gateway' });
+    expect(wrong.results.find(result => result.name === 'valid-delegated-user')).toMatchObject({ passed: false, problem: 'actor differs' });
+    const absent = await run(undefined);
+    expect(absent.results.find(result => result.name === 'valid-user')).toMatchObject({ passed: true });
   });
 
   it('fails a verifier that is not configured for the native issuer', async () => {

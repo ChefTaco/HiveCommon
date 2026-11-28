@@ -21,6 +21,8 @@ time in `now` (`2026-01-01T00:00:00Z`), because Oathweave tokens live at most fi
 | `hs256-confusion` | 401 `algorithm_not_allowed` |
 | `lifetime-too-long` | 401 `invalid_lifetime` |
 | `user-without-session` | 401 `invalid_claims` |
+| `valid-delegated-user` | accept, user principal with `actor` chain `conformance-agent`, then `conformance-gateway` (RFC 8693 `act`) |
+| `malformed-actor` | 401 `invalid_claims` |
 | `valid-native-service` | accept, service principal signed with the native issuer |
 | `unconfigured-native-issuer` | 401 `invalid_issuer` |
 | `native-service-lifetime-too-long` | 401 `invalid_lifetime` |
