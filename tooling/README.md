@@ -50,9 +50,11 @@ hive-check-private-data [--root DIR] [--terms-file FILE] [--forbid-dir NAME]... 
 - `--forbid-dir NAME` adds a directory name (for example `output`); `--allow REGEX` exempts
   paths that match an extended regex (for example `^test/fixtures/state/`).
 - Private terms: `<root>/.private-terms` (or `--terms-file`), gitignored, one case-insensitive
-  extended regex per line; `#` comments and blank lines are ignored. A missing file skips this
-  layer. Findings print `file:line [redacted]`; a path that itself contains a term prints as
-  `(path redacted)`. An invalid regex exits 2.
+  extended regex per line; `#` comments and blank lines are ignored. A missing default file
+  skips this layer; a missing `--terms-file`, a terms path that is not a readable file, or an
+  invalid regex (each line is checked on its own) exits 2. Findings print `file:line [redacted]`;
+  a path that itself contains a term prints as `(path redacted)`. Commit messages are checked in
+  full, including lines that start with `#`.
 
 ### hive-scan-secrets
 

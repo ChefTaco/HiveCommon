@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
@@ -172,6 +172,47 @@ test('the private-data check fails closed on large inputs and unreadable denylis
       const unreadable = run();
       assert.equal(unreadable.status, 2);
       assert.match(unreadable.stderr, /cannot read the private-terms file/);
+    }
+  } finally { cleanup(); }
+});
+
+test('the private-data check fails closed on denylist, message and file-name edge cases', () => {
+  const { root, env, git, cleanup } = repository('edge');
+  try {
+    const privateTerm = 'private-' + 'fixture-name';
+    const terms = join(root, 'test-only-terms');
+    const run = (...args) => spawnSync('bash', [bin('check-private-data.sh'), ...args], { cwd: root, env, encoding: 'utf8' });
+    const message = join(root, 'message.txt');
+    writeFileSync(terms, `${privateTerm}\n`);
+    // git keeps lines starting with # in `git commit -m` messages, so they are checked too.
+    writeFileSync(message, `fix: tidy\n\n# ${privateTerm}\n`);
+    assert.equal(run('--terms-file', terms, '--message', message).status, 1);
+    // An explicit terms file must exist; a directory or a dangling link is not a denylist.
+    writeFileSync(message, 'fix: tidy\n');
+    assert.equal(run('--terms-file', join(root, 'missing-terms'), '--message', message).status, 2);
+    mkdirSync(join(root, 'terms-dir'));
+    assert.equal(run('--terms-file', join(root, 'terms-dir'), '--message', message).status, 2);
+    symlinkSync(join(root, 'nowhere'), join(root, 'terms-link'));
+    assert.equal(run('--terms-file', join(root, 'terms-link'), '--message', message).status, 2);
+    // Each line is validated on its own: these two are invalid alone but valid once joined.
+    writeFileSync(join(root, 'split-terms'), 'zz(\n)zz\n');
+    const split = run('--terms-file', join(root, 'split-terms'), '--message', message);
+    assert.equal(split.status, 2);
+    assert.match(split.stderr, /invalid regular expression/);
+    // Windows line endings in the denylist still match.
+    writeFileSync(join(root, 'crlf-terms'), `${privateTerm}\r\n`);
+    writeFileSync(message, `fix: mention ${privateTerm}\n`);
+    assert.equal(run('--terms-file', join(root, 'crlf-terms'), '--message', message).status, 1);
+    // An unreadable tracked file whose name holds a term fails without printing the name.
+    if (process.getuid?.() !== 0) {
+      const named = join(root, `notes-${privateTerm}.txt`);
+      writeFileSync(named, 'clean\n');
+      git('add', '--', `notes-${privateTerm}.txt`);
+      chmodSync(named, 0o000);
+      const unreadable = run('--terms-file', terms);
+      assert.equal(unreadable.status, 2);
+      assert.ok(!`${unreadable.stderr}${unreadable.stdout}`.includes(privateTerm));
+      chmodSync(named, 0o644);
     }
   } finally { cleanup(); }
 });
