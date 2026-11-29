@@ -169,22 +169,22 @@ permissions:
   contents: read
 jobs:
   verify:
-    uses: ChefTaco/HiveCommon/.github/workflows/reusable-node-verify.yml@<sha> # hive-devtools-v0.1.0
+    uses: ChefTaco/HiveCommon/.github/workflows/reusable-node-verify.yml@<sha> # hive-devtools-v0.1.1
     with:
       verify-command: npm run verify
   privacy:
-    uses: ChefTaco/HiveCommon/.github/workflows/reusable-privacy.yml@<sha> # hive-devtools-v0.1.0
+    uses: ChefTaco/HiveCommon/.github/workflows/reusable-privacy.yml@<sha> # hive-devtools-v0.1.1
     with:
       devtools-ref: <sha>
       forbid-dirs: output
     secrets:
       private-terms: ${{ secrets.PRIVATE_TERMS }}
   gitleaks:
-    uses: ChefTaco/HiveCommon/.github/workflows/reusable-gitleaks.yml@<sha> # hive-devtools-v0.1.0
+    uses: ChefTaco/HiveCommon/.github/workflows/reusable-gitleaks.yml@<sha> # hive-devtools-v0.1.1
     with:
       devtools-ref: <sha>
   action-pins:
-    uses: ChefTaco/HiveCommon/.github/workflows/reusable-action-pins.yml@<sha> # hive-devtools-v0.1.0
+    uses: ChefTaco/HiveCommon/.github/workflows/reusable-action-pins.yml@<sha> # hive-devtools-v0.1.1
     with:
       devtools-ref: <sha>
 ```
@@ -193,7 +193,7 @@ jobs:
 
 The reusable workflows work as soon as they are on `main`; the commands need the package on npm.
 
-1. Add the exact version as a dev dependency: `npm install --save-dev --save-exact @hivemagnus/hive-devtools@0.1.0`.
+1. Add the exact version as a dev dependency: `npm install --save-dev --save-exact @hivemagnus/hive-devtools@0.1.1`.
 2. Point the package scripts at the commands, keeping the repository's own options:
 
    ```json
@@ -216,7 +216,9 @@ The reusable workflows work as soon as they are on `main`; the commands need the
    "$bin/hive-gitleaks" --staged
    # .githooks/commit-msg: "$bin/hive-check-private-data" --message "$1"
    # .githooks/pre-push:   "$bin/hive-check-private-data"; "$bin/hive-gitleaks" --pre-push (stdin), then
-   #                       "$bin/hive-check-private-data" --message for each outgoing range
+   #                       "$bin/hive-check-private-data" --message for each outgoing range: the
+   #                       pushed commits not on the push target's tracking branches (nor, for an
+   #                       existing branch, its old tip), so published history is not re-read
    ```
 
 4. Replace the copied CI jobs with the reusable workflows above.
