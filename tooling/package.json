@@ -1,6 +1,6 @@
 {
   "name": "@hivemagnus/hive-devtools",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Shared development tooling for the Hive:Magnus suite repositories: privacy and secret scans, the pinned Gitleaks wrapper, Node runtime and GitHub Actions pin checks, and npm release helpers",
   "keywords": [
     "hive",
