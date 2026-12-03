@@ -6,6 +6,8 @@ All notable changes to `@hivemagnus/hive-common` are recorded here. The format f
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-03
+
 ### Security
 
 - `/oathweave`: every fetch of `jwksUrl` goes through the bounded transport. A verifier created
@@ -564,7 +566,8 @@ verifier and its own error, health and request-ID conventions.
   pagination and agent identity.
 - `/hono` and `/node-http` adapters for auth, request context, the error envelope and health.
 
-[Unreleased]: https://github.com/ChefTaco/HiveCommon/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/ChefTaco/HiveCommon/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/ChefTaco/HiveCommon/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/ChefTaco/HiveCommon/compare/v0.11.1...v0.12.0
 [0.11.1]: https://github.com/ChefTaco/HiveCommon/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/ChefTaco/HiveCommon/compare/v0.10.0...v0.11.0
