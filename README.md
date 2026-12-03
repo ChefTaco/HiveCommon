@@ -170,8 +170,9 @@ that long ago (and then for another `jwksCacheMaxAgeMs`), instead of answering 5
 jwksCacheMaxAgeMs` after its fetch; 0 (the default) never serves stale keys, and the most is a
 day (`OATHWEAVE_JWKS_MAX_STALE_MS`). A token with an unknown `kid` is still refused. For metrics,
 `onJwksRefresh({ keys, fetchedAt })` follows every successful fetch and `onJwksError({ error,
-stale, ageMs })` every failed one. With any of the three options the key set is read with a
-256 KiB bound (`OATHWEAVE_JWKS_MAX_BYTES`) and must be `{ keys: [ {...} ] }`.
+stale, ageMs })` every failed one. Every verifier that fetches `jwksUrl` reads the key set with a
+256 KiB bound (`OATHWEAVE_JWKS_MAX_BYTES`) and requires `{ keys: [ {...} ] }`, with or without
+these options; anything else is `jwks_unavailable`.
 
 ```ts
 createOathweaveVerifier({
