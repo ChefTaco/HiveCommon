@@ -786,6 +786,35 @@ describe('JWKS stale-if-error and refresh hooks', () => {
     }
   });
 
+  it('bounds and checks the key set on every fetch, with no refresh option set', async () => {
+    // An endpoint that never stops sending: the body must be dropped at the bound, not collected.
+    let sent = 0;
+    let cancelled = false;
+    const endless = () => new Response(new ReadableStream<Uint8Array>({
+      pull(controller) {
+        sent += 65_536;
+        controller.enqueue(new Uint8Array(65_536).fill(0x20));
+      },
+      cancel() { cancelled = true; },
+    }), { status: 200, headers: { 'content-type': 'application/json' } });
+    const flooded = remoteVerifier({ fetch: stubFetch({ [JWKS_URL]: endless }).fetch });
+    expect(await reason(flooded.verify(await mint(keys, userClaims())))).toBe('jwks_unavailable');
+    expect(cancelled).toBe(true);
+    expect(sent).toBeLessThanOrEqual(OATHWEAVE_JWKS_MAX_BYTES + 3 * 65_536);
+
+    for (const route of [
+      () => new Response('x'.repeat(OATHWEAVE_JWKS_MAX_BYTES + 1), { status: 200 }),
+      () => Response.json({ keys: ['not a key'] }),
+      () => Response.json([]),
+    ]) {
+      const v = remoteVerifier({ fetch: stubFetch({ [JWKS_URL]: route }).fetch });
+      expect(await reason(v.verify(await mint(keys, userClaims())))).toBe('jwks_unavailable');
+    }
+    // A key set within the bound verifies as before.
+    const plain = remoteVerifier({ fetch: stubFetch({ [JWKS_URL]: () => Response.json(keys.jwks) }).fetch });
+    expect((await plain.verify(await mint(keys, userClaims()))).kind).toBe('user');
+  });
+
   it('ignores throwing hooks, keeps unknown kids refused and validates the options', async () => {
     const stub = stubFetch({ [JWKS_URL]: () => Response.json(keys.jwks) });
     const v = remoteVerifier({ fetch: stub.fetch, onJwksRefresh: () => { throw new Error('metrics down'); } });

@@ -6,6 +6,17 @@ All notable changes to `@hivemagnus/hive-common` are recorded here. The format f
 
 ## [Unreleased]
 
+### Security
+
+- `/oathweave`: every fetch of `jwksUrl` goes through the bounded transport. A verifier created
+  without `jwksStaleIfErrorMs`, `onJwksRefresh` or `onJwksError` handed the response to jose
+  as it came, so a JWKS endpoint (or whatever answered in its place) could make the product
+  read a body of any size. The key set is now always read with the 256 KiB bound
+  (`OATHWEAVE_JWKS_MAX_BYTES`) and checked to be `{ keys: [ {...} ] }` first; a larger or
+  malformed answer is `jwks_unavailable` (503), as it already was with those options. The
+  recent-authentication verifier uses the same transport. No option changes; a product whose
+  identity provider serves a valid key set under 256 KiB sees no difference.
+
 ## [0.12.0] - 2026-11-29
 
 ### Added

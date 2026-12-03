@@ -157,7 +157,7 @@ export function parseBearerToken(header: string | null | undefined): string | un
   return match[1];
 }
 
-/** The largest JWKS response read when `jwksStaleIfErrorMs`, `onJwksRefresh` or `onJwksError` is set. */
+/** The largest JWKS response a verifier reads. A larger answer is `jwks_unavailable`. */
 export const OATHWEAVE_JWKS_MAX_BYTES = 262_144;
 /** The longest `jwksStaleIfErrorMs`: keys older than a day are never trusted on a failed refresh. */
 export const OATHWEAVE_JWKS_MAX_STALE_MS = 86_400_000;
@@ -207,8 +207,10 @@ function quietly<T>(callback: ((event: T) => void) | undefined, event: T): void 
 }
 
 /**
- * The JWKS transport with refresh reporting and stale-if-error: the response is read (bounded)
- * and checked to be a key set before jose sees it, so a failure is known here.
+ * The JWKS transport, used for every fetch of `jwksUrl`: the response is read with a size bound
+ * and checked to be a key set before jose sees it, so an endpoint that answers without end, or
+ * with something else, cannot make the verifier hold an unbounded body. It also carries refresh
+ * reporting and stale-if-error, which need the failure to be known here.
  */
 function jwksTransport(request: typeof fetch, options: JwksRefreshOptions): (url: string, init: RequestInit) => Promise<Response> {
   const staleMs = options.jwksStaleIfErrorMs ?? 0;
@@ -266,8 +268,7 @@ export function keySource(options: KeySourceOptions, request: typeof fetch, time
     for (const name of ['onJwksRefresh', 'onJwksError'] as const) {
       if (options[name] !== undefined && typeof options[name] !== 'function') throw new TypeError(`${name} must be a function`);
     }
-    const reported = stale || options.onJwksRefresh || options.onJwksError;
-    const transport = reported ? jwksTransport(request, options) : request;
+    const transport = jwksTransport(request, options);
     resolver = createRemoteJWKSet(new URL(options.jwksUrl), {
       timeoutDuration: timeoutMs,
       cacheMaxAge: options.jwksCacheMaxAgeMs ?? 10 * 60_000,
