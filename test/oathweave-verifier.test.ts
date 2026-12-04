@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
+import { SignJWT, jwtVerify, createLocalJWKSet, type JWTPayload } from 'jose';
 import {
   createOathweaveVerifier,
   isOathweaveError,
@@ -100,6 +102,38 @@ describe('configuration', () => {
 });
 
 describe('user tokens', () => {
+  function compactToken(grants: unknown, extra: JWTPayload = {}, declareCritical = true) {
+    const { roles: _roles, permissions: _permissions, ...claims } = userClaims();
+    return new SignJWT({
+      ...claims, ...extra,
+      hive_grants: gzipSync(JSON.stringify(grants)).toString('base64url'),
+      iss: ISSUER, aud: AUDIENCE, sub: 'user-subject', iat: NOW_SEC - 10, exp: NOW_SEC + 590, jti: 'compact-grants',
+    }).setProtectedHeader({
+      alg: 'RS256', kid: 'k1', hive_grants: 'gzip-v1', ...(declareCritical ? { crit: ['hive_grants'] } : {}),
+    }).sign(keys.privateKey, { crit: { hive_grants: true } });
+  }
+
+  it('checks signed compressed grants that would exceed the ordinary token size limit', async () => {
+    const roles = Array.from({ length: 250 }, (_, index) => `ROLE_${index}_${'X'.repeat(51)}`);
+    const grants = { roles, permissions: ['hivemem:read'] };
+    expect(await reason(verifier().verify(await mint(keys, userClaims(grants))))).toBe('malformed_token');
+
+    const compact = await compactToken(grants);
+    const principal = await verifier({ requireRoles: true }).verifyUser(compact);
+    expect(principal.roles).toEqual(roles);
+    expect(principal.permissions).toEqual(grants.permissions);
+    expect(principal.claims['roles']).toEqual(roles);
+    await expect(jwtVerify(compact, createLocalJWKSet(keys.jwks), { currentDate: new Date(NOW_MS) })).rejects.toThrow(/hive_grants.*not recognized/i);
+  });
+
+  it('refuses mixed, undeclared and oversized expanded grants', async () => {
+    const grants = { roles: ['VIEWER'], permissions: ['hivemem:read'] };
+    expect(await reason(verifier().verify(await compactToken(grants, { roles: ['ADMIN'] })))).toBe('invalid_claims');
+    expect(await reason(verifier().verify(await compactToken(grants, {}, false)))).toBe('invalid_claims');
+    expect(await reason(verifier().verify(await compactToken({ roles: [], permissions: [1] })))).toBe('invalid_claims');
+    expect(await reason(verifier().verify(await compactToken({ roles: ['X'.repeat(1024 * 1024)], permissions: [] })))).toBe('invalid_claims');
+  });
+
   it('accepts a valid user token and extracts roles, permissions and scopes', async () => {
     const principal = await verifier().verify(await mint(keys, userClaims({ auth_time: NOW_SEC - 30, username: 'alice' })));
     expect(principal).toMatchObject({
