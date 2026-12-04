@@ -6,6 +6,11 @@ All notable changes to `@hivemagnus/hive-common` are recorded here. The format f
 
 ## [Unreleased]
 
+### Added
+
+- The Oathweave verifier accepts signed tokens with compressed role and permission claims, verifies
+  their signature before decoding the grants, and bounds the expanded data.
+
 ## [0.12.1] - 2026-12-03
 
 ### Security

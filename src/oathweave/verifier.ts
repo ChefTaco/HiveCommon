@@ -14,7 +14,6 @@ import {
   errors as joseErrors,
   jwtVerify,
   type JSONWebKeySet,
-  type JWTPayload,
   type JWTVerifyGetKey,
 } from 'jose';
 import {
@@ -31,6 +30,7 @@ import {
 import { assertOathweaveEndpoint, nativeIssuerList, type EndpointOptions } from './endpoint.js';
 import { OathweaveError } from './errors.js';
 import { readJsonBounded } from '../fetch/index.js';
+import { accessTokenCriticalHeaders, expandAccessTokenGrants } from './access-token-grants.js';
 
 export { OATHWEAVE_MAX_LIFETIME_SEC } from './claims.js';
 export { OATHWEAVE_NATIVE_ISSUER_PATTERN } from './endpoint.js';
@@ -424,10 +424,11 @@ export function createOathweaveVerifier(options: OathweaveVerifierOptions): Oath
     // Refuse `none`, HMAC and every other algorithm before any key lookup.
     if (alg !== 'RS256') throw new OathweaveError('algorithm_not_allowed');
 
-    let payload: JWTPayload;
+    let verified: Awaited<ReturnType<typeof jwtVerify>>;
     try {
-      ({ payload } = await jwtVerify(token, keys, {
+      verified = await jwtVerify(token, keys, {
         algorithms: ['RS256'],
+        crit: accessTokenCriticalHeaders,
         issuer: acceptedIssuers,
         audience,
         requiredClaims: ['sub', 'iat', 'exp', 'jti'],
@@ -435,13 +436,14 @@ export function createOathweaveVerifier(options: OathweaveVerifierOptions): Oath
         maxTokenAge: Math.max(lifetimes.user, lifetimes.service),
         clockTolerance,
         currentDate: new Date(now()),
-      }));
+      });
     } catch (error) {
       throw mapVerifyError(error);
     }
     // jose accepts an audience array that contains ours; Oathweave issues exactly one audience.
-    if (payload.aud !== audience) throw new OathweaveError('invalid_audience');
+    if (verified.payload.aud !== audience) throw new OathweaveError('invalid_audience');
 
+    const payload = expandAccessTokenGrants(verified.payload, verified.protectedHeader);
     const principal = principalFromClaims(payload, {
       accept: verifyOptions.accept ?? defaultAccept,
       maxLifetimeSec: lifetimes,
